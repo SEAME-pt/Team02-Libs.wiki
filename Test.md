@@ -8,96 +8,39 @@ This repository is the shared libraries submodule for the larger Team02 project.
 
 ---
 
-## Repository layout
+## Technical Highlights
 
-- Communication/
-  - I2C/ — I2C wrapper around Linux i2c-dev
-  - CAN/ — CAN interface (SocketCAN; legacy SPI/MCP2515 work-in-progress)
-- Peripherals/
-  - INA219/ — Current/voltage sensor driver
-  - PCA9685/ — 16‑channel PWM/servo controller driver
-  - Arduino/ — Arduino examples (e.g., SpeedSensor) and support scripts
-- docs/ — guidelines, ADRs, diagrams, and test instructions
-- tests/ — CI/Docker assets for running coverage reports
-- MODULE.bazel — Bazel Bzlmod module definition (brings Catch2)
-- CMakeLists.txt — builds a single static library `Libs`
+- Language: C++17; outputs a static library.
+- Builds: Bazel (primary) with Catch2 tests; CMake static lib; coverage via lcov/genhtml.
+- Targets: Linux (x86_64, ARM64/Jetson); Arduino UNO via PlatformIO (SpeedSensor example).
+- Interfaces: I²C via linux i2c-dev; CAN via SocketCAN (linux/can.h, linux/can/raw.h). Legacy MCP2515 SPI code present but disabled.
+- Drivers: INA219 (voltage/current sensing), PCA9685 (16‑channel PWM/servo).
+- Repo layout: Communication/{I2C,CAN}, Peripherals/{INA219,PCA9685,Arduino}, docs, tests, CMakeLists.txt, MODULE.bazel, platformio.ini.
+- Submodule integration: 
+  - CMake: add_subdirectory(libs) and link target Libs.
+  - Bazel (Bzlmod): reference @team02_libs targets; use --override_module=team02_libs=./libs for local dev.
+- Notes: Requires Linux headers (linux/i2c-dev.h, linux/can.h); ensure SocketCAN (can0+) is configured; PlatformIO paths in platformio.ini may need adjustment.
 
-Each module has:
-- include/ — public headers
-- src/ — implementation
-- tests/ — Catch2 unit tests with Bazel BUILD files
+## Repo Structure
+```
+Team02-Libs/
+├── Communication/
+│   ├── I2C/           # I2C wrapper (include/, src/, tests/)
+│   └── CAN/           # CAN wrapper (SocketCAN) and tests
+├── Peripherals/
+│   ├── INA219/        # INA219 driver (include/, src/, tests/)
+│   ├── PCA9685/       # PCA9685 driver (include/, src/, tests/)
+│   └── Arduino/       # Arduino examples (e.g., SpeedSensor) + scripts
+├── docs/              # ADRs, guidelines, diagrams, and this wiki
+├── tests/             # Dockerfiles/scripts for CI and coverage
+├── CMakeLists.txt     # Builds static library: Libs
+├── MODULE.bazel       # Bzlmod config (Catch2, Python rules)
+└── platformio.ini     # PlatformIO config for Arduino example
+```
 
 ---
 
-## Using this as a Git submodule
-
-Add to your parent repository (example path `libs`):
-
-```bash
-git submodule add git@github.com:SEAME-pt/Team02-Libs.git libs
-git submodule update --init --recursive
-```
-
-- CMake parent: add `add_subdirectory(libs)` and link against target `Libs`.
-- Bazel parent (Bzlmod): in the parent, depend on the module `team02_libs` (version `0.1`). For local development, use Bazel's module override flag:
-  - `bazel build --override_module=team02_libs=./libs //...`
-  - Then reference targets as `@team02_libs//Communication/I2C:I2C`, etc.
-
-Note: The Linux headers used by I2C and CAN require building on Linux. On macOS/Windows, use Docker or a Linux container/VM for builds and tests.
-
----
-
-## Build and test
-
-### Bazel (recommended)
-
-- Run all tests:
-
-```bash
-bazel test //...
-```
-
-- Per-module tests:
-  - I2C: `bazel test //Communication/I2C/tests:i2c_tests`
-  - CAN: `bazel test //Communication/CAN/tests:can_tests`
-  - INA219: `bazel test //Peripherals/INA219/tests:ina219_tests`
-  - PCA9685: `bazel test //Peripherals/PCA9685/tests:pca9685_tests`
-
-- Coverage (from docs/RunTests.md):
-
-```bash
-sudo apt-get install -y lcov
-bazel coverage --test_output=all --combined_report=lcov //...
-genhtml -o coverage_report bazel-out/_coverage/_coverage_report.dat
-# Open coverage_report/index.html
-```
-
-- Docker helper (optional): use `tests/run_tests.sh` to build and extract a `coverage_report/` via containerized runs.
-
-### CMake (static library)
-
-This top-level CMake builds a single static library `Libs` that aggregates all sources:
-
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-```
-
-Link in your CMake project:
-
-```cmake
-add_subdirectory(libs)
-# your target
-target_link_libraries(your_app PRIVATE Libs)
-```
-
-Notes:
-- The project sets `CMAKE_CXX_STANDARD 17` and adds `-Wall -Wextra -Werror`.
-- An option `LIBS_TEST_MODE` exists but is currently commented; some tests use mock hooks via `TEST_MODE`.
-
----
-
-## Modules overview (APIs)
+## Overview
 
 - I2C (`Communication/I2C`)
   - Class: `I2C`
@@ -121,31 +64,14 @@ Notes:
 
 ---
 
-## Arduino example (PlatformIO)
-
-`Peripherals/Arduino/SpeedSensor` contains an Arduino UNO example that publishes speed (uses `coryjfowler/mcp_can`). A `platformio.ini` is provided but includes absolute paths; adjust `include_dir` and `src_dir` to your local workspace or open the project directly from that folder in PlatformIO.
-
-Quick start in that folder:
-
-```bash
-pio run -e uno
-pio run -e uno -t upload
-```
-
----
-
-## Contributing and guidelines
+## Guidelines
 
 - General guidelines: `docs/guidelines/GeneralGuidelines.md`
 - Clang tooling: `docs/guidelines/clang-install-guidelines.md`
 - Project rules: `docs/rules/MainRule.json`, `docs/rules/DevRule.json`
 - Diagrams and ADRs live under `docs/diagrams` and `docs/adr`
 
-Please keep module includes in `include/`, implementation in `src/`, and add Catch2 tests in `tests/` with a `BUILD` file mirroring existing ones.
-
----
-
-## Notes and caveats
+## Notes
 
 - Linux-only headers are required for I2C and CAN. Use Docker when building on macOS/Windows.
 - SocketCAN (`can0`, `can1`, …) must be set up on the target system to exercise CAN runtime paths.
