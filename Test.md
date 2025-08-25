@@ -1,4 +1,4 @@
-# Team02 Libs (submodule)
+**Team02 Libs**
 
 This repository is the shared libraries submodule for the larger Team02 project. It contains reusable communication stacks and peripheral drivers used across services and firmware.
 
